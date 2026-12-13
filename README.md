@@ -1,0 +1,229 @@
+# Local Ledger
+
+Local Ledger is a small app for keeping track of your income and expenses. It runs in your web browser and keeps everything on your device. There is no account to create, and nothing you enter is sent to a server.
+
+It is for anyone who wants a simple record of where their money goes, without connecting a bank or handing their data to a service.
+
+## What you can do
+
+- Record income and expenses, each with a date, an amount and a short description.
+- See the totals for any date range: income, expenses, the balance, and the average spent per day.
+- Group the list by day, month or year, with subtotals for each group.
+- Install it like an app on your phone or computer. After the first visit it works offline.
+- Export everything as JSON or CSV, open the CSV in a spreadsheet, and import a file back.
+
+## Before you rely on it
+
+- Your data stays in one browser on one device. It does not sync to your other devices, and clearing the browser's site data deletes it. An exported file is your only backup, so export regularly. See [Caveats of browser-local storage](#caveats-of-browser-local-storage) for details.
+- Importing a file replaces everything in the app. You are asked to confirm first.
+
+## Try it
+
+Use it at **https://antekonjevic.github.io/local-ledger/**. To run it on your own computer instead, install [Node.js](https://nodejs.org/) 22.12 or newer, then:
+
+```
+npm install
+npm run dev
+```
+
+and open http://localhost:5173/local-ledger/.
+
+The rest of this README is for developers: how the app is built, and why.
+
+## Stack
+
+- Vue 3, Vite, Tailwind v4
+- `idb` (~1.2 KB brotli'd, per its README) over IndexedDB for storage
+- `vite-plugin-pwa` (Workbox) to generate the service worker and web app manifest at build time
+- Vitest for unit tests
+
+## Design decisions
+
+The constraints below shape the codebase and explain why it is built the way it is.
+
+- **Local-first, no backend.** All data lives in the user's browser. No accounts, no server, no sync. This is the central decision; everything else follows from it.
+- **Single user, single device.** Cross-device sync is explicitly out of scope. Manual JSON / CSV export and import is the user-owned backup mechanism.
+- **Minimal dependencies.** At runtime the app ships Vue, `idb`, and Workbox code: the generated service worker plus a ~2.4 KB (gzipped) `workbox-window` loader fetched on demand. Validation, CSV parsing, and persistence helpers are hand-rolled under `src/db/`.
+- **Static deployable.** The build artifact is plain HTML/JS; any static host works. No runtime to operate. It is published on GitHub Pages (see [Deployment](#deployment)).
+- **One screen, one object store.** The data model is a single `transactions` table backed by a single object store. New features should fit that shape rather than expand it.
+- **Validation belongs to the data layer.** Field rules exist only in `src/db/validate.js`. The form shows that module's `fieldErrors()` inline, and everything else surfaces the errors thrown from `src/db/`.
+- **Currency is presentation, not data.** An amount is a bare number everywhere it is stored or written to a file. The selected currency only decides which symbol is rendered; it never converts a value and must not leak into the object store or the export formats, so any export imports cleanly under any currency setting.
+- **Updates wait for the user.** A new version installs in the background and announces itself; it never reloads the page on its own, because that could discard a half-filled form.
+
+## Repository layout
+
+```
+index.html               Page shell, meta tags, icon links
+vite.config.js           Vue, Tailwind, PWA manifest / service worker, build-only CSP
+pwa-assets.config.js     Settings for regenerating the icons from favicon.svg
+public/                  Icons, copied to the site root (see "Icons" below)
+src/
+  App.vue                Page shell, wires the store and modal
+  api.js                 The data layer's public interface, used by the store
+  components/            SummaryCards, FilterBar, TransactionTable,
+                         TransactionFormModal, ConfirmDialog, AboutPage,
+                         UpdateBanner, BaseButton
+  composables/
+    useTransactions.js   Reactive store: filters, items, summary, CRUD, import / export
+  db/
+    index.js             IndexedDB connection (idb), schema, version
+    transactions.js      list/create/update/remove/listAll/replaceAll
+    validate.js          Field rules and messages (hand-rolled)
+    csv.js               CSV encode / decode for export-import
+    encoding.js          Strict UTF-8 decoding of imported files
+  lib/
+    group.js             Totals, and grouping by day / month / year
+    format.js            Currency / date formatting
+    currency.js          Selected display currency (localStorage)
+    confirm.js           Imperative confirm() backed by ConfirmDialog
+  **/*.test.js           Vitest unit tests, next to the module they cover
+scripts/check-build.mjs  Fails the build if an icon the page or manifest needs is missing
+.github/workflows/       Test and build every push; publish main to GitHub Pages
+import-export-sample/    Reference JSON and CSV files for the import flow
+```
+
+## How it works
+
+### Data model
+
+A single `transactions` object store in IndexedDB:
+
+| Field         | Type   | Notes                                                     |
+| ------------- | ------ | --------------------------------------------------------- |
+| `id`          | number | Primary key, auto-incremented by IndexedDB                |
+| `date`        | string | `YYYY-MM-DD`, validated on write                          |
+| `amount`      | number | Must be `> 0` and `<= 1e9`; rounded to 2 decimals on write |
+| `description` | string | Non-empty after trim, max 200 chars                       |
+| `type`        | string | `income` or `expense`                                     |
+
+One index, `by_date`, serves the date-range query; the type filter is applied to the rows it returns.
+
+### Data layer
+
+All persistence lives under `src/db/`. The public surface is the `api` object exported by `src/api.js`, which the store imports:
+
+| Method                        | What it does                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `list({from, to, type})`      | Range query on `date`, optional `type` filter, sorted `date desc, id desc`                       |
+| `create(input)`               | Validates, inserts a new record                                                                  |
+| `update(id, input)`           | Validates, replaces an existing record by id                                                     |
+| `remove(id)`                  | Deletes by id                                                                                    |
+| `exportAll(format)`           | Returns a `Blob` of every record as `json` (pretty-printed) or `csv` (UTF-8 with a byte-order mark; formula-like values get a leading apostrophe): `[{date, amount, description, type}]` |
+| `parseImport(format, bytes)`  | Decodes the file's bytes as UTF-8, rejecting any other encoding, then parses `json` or `csv` and validates every record. Touches no stored data |
+| `importAll(records)`          | Validates the array and replaces all transactions in a single IndexedDB transaction              |
+
+Import is two steps on purpose: the UI parses and validates the whole file first, then asks for confirmation showing the exact number of records, and only then replaces the data. A bad file is rejected before anything is deleted, and the replace itself is atomic.
+
+Errors thrown by the data layer are surfaced to the UI through the store's `error` ref, or next to the control that triggered them.
+
+### App data flow
+
+1. `App.vue` creates a single store via `createTransactionsStore()` and `provide`s it under `transactionsKey`. Children consume it through `useTransactions()`.
+2. The store holds `filters` (`from`, `to`, `type`, `grouping`), `items`, `loading`, and `error`. It defaults the date range to the current calendar month.
+3. A `watch` on `[filters.from, filters.to, filters.type]` calls `refresh()`, which loads the filtered list. `summary` (income, expense, balance, count) is computed from those same rows, so the cards and the table always describe the same set. If a newer refresh starts before an older one finishes, the older result is discarded. `grouping` only changes how the loaded rows are displayed and does not trigger a refetch.
+4. `TransactionTable` runs `groupTransactions(items, grouping)` from `lib/group.js` to produce per-day, per-month, or per-year buckets with income / expense / net subtotals.
+5. Create / edit happen in `TransactionFormModal`; on submit the store calls the data layer and refreshes. Delete is gated by a global `confirm()` (`lib/confirm.js`) backed by `ConfirmDialog`.
+6. The store exposes `rangeInvalid` (`from > to`). `refresh()` returns early when it is set, so an inverted range issues no query and leaves the last good result on screen; `FilterBar` derives its error message from the same flag. The user's input is never rewritten.
+
+### Persistence
+
+On first DB open, the app calls `navigator.storage.persist()` to request that the browser not evict the store under quota pressure. The call is fire-and-forget; data still persists best-effort if the browser denies it.
+
+### Offline and updates
+
+- The production build includes a Workbox service worker that precaches `index.html`, the JS and CSS bundles, the manifest, and the icons. After one visit, the app loads with no network at all.
+- The service worker is registered from `UpdateBanner.vue` (`registerType: 'prompt'`). When a deploy changes it, the new version installs in the background and a notice offers **Reload**. **Later** hides the notice; the new version then takes over once every tab of the app is closed.
+- Browsers check for a new service worker on navigation; the app also checks hourly while it is open and visible, because an installed app can stay open for days.
+- The service worker is not active under `npm run dev`. Use `npm run build && npm run preview` to try offline mode and updates locally.
+
+### Content Security Policy
+
+Production builds carry `default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'` as a `<meta>` tag, injected by a small plugin in `vite.config.js`. The dev server is left without it, because hot reload relies on inline styles and scripts. Anything that loads from another origin or adds inline script will be blocked in production, by design.
+
+GitHub Pages does not let a site send its own headers, and `frame-ancestors` has no effect in a `<meta>` tag, so nothing stops another site from showing the app in a frame. The risk is low: browsers partition storage, so a copy framed by another site gets its own empty storage and cannot reach the visitor's data.
+
+## Prerequisites
+
+- Node.js 22.12 or newer (enforced via `engines.node` in the root `package.json`).
+
+## Install, develop, test, build
+
+```
+npm install     # one-time
+npm run dev     # Vite on http://localhost:5173/local-ledger/
+npm test        # unit tests (Vitest)
+npm run build   # outputs dist/ (static, deployable as-is), then checks it
+npm run preview # serve the production build locally
+```
+
+`dist/` is a fully static bundle - there is no server to run. It must be served under the path
+`/local-ledger/`, which is where GitHub Pages serves it. The path is `BASE` in `vite.config.js`.
+
+### Icons
+
+The icon is a ledger on an emerald tile, drawn for this project in `public/favicon.svg`. The PNG and ICO versions next to it are generated from that file and committed; the build does not create them. The page and the manifest expect exactly these files:
+
+```
+favicon.ico                   48x48
+favicon.svg                   any size
+apple-touch-icon-180x180.png
+pwa-64x64.png
+pwa-192x192.png
+pwa-512x512.png
+maskable-icon-512x512.png     safe-zone padded, solid background
+```
+
+After changing `favicon.svg`, regenerate the rest with:
+
+```
+npx @vite-pwa/assets-generator
+```
+
+It reads `pwa-assets.config.js`, which keeps the tile edge to edge for browser icons and puts the symbol on the solid tile colour for the Apple and maskable icons. If you change the tile colour in the SVG, change `TILE` there too.
+
+`npm run build` fails while any of them is missing.
+
+## Deployment
+
+The app is published to GitHub Pages at https://antekonjevic.github.io/local-ledger/ by the workflow in `.github/workflows/deploy.yml`:
+
+- Every push and pull request runs `npm ci`, `npm test` and `npm run build`. The build also fails if an icon that the page or the manifest needs is missing from `public/` (`scripts/check-build.mjs`).
+- Every push to `main` that passes is then published. A newer push cancels a run still in progress.
+- To roll back, revert the commit and push. Pages publishes whole builds, so the site is never a mix of two releases.
+
+To publish your own copy, set the repository's **Settings → Pages → Source** to **GitHub Actions**. The site is served under the repository's name, so if that is not `local-ledger`, change `BASE` in `vite.config.js` to match. Routing is hash-based (`#/about`), so Pages needs no `404.html` fallback.
+
+Pages sets its own caching headers, which a site cannot change: browsers may reuse any file for up to 10 minutes. A release can therefore take about that long to reach someone who loaded the page just before it.
+
+## Using the app
+
+1. The page opens with the date range set to the current month, type set to `All`, and grouping by `Day`.
+2. Use the filter bar to change the range, restrict to income or expense, and switch grouping to `Day`, `Month`, or `Year`. `Reset` returns to the defaults.
+3. The summary cards show `Income`, `Expense`, `Avg expense / day (range)`, and `Balance`. All four reflect the same filtered set, so restricting the type to `Income` zeroes both the expense card and the average.
+4. The currency selector in the header changes how amounts are rendered. It is display only: no amount is converted, and neither the stored record nor an exported file carries a currency.
+5. `Add transaction` opens the modal. Required fields: date, amount (`> 0`), description (1-200 chars), and type. The same modal is used to edit a row.
+6. Each row has edit and delete actions. Delete asks for confirmation and cannot be undone.
+7. Subtotals appear per group (per day / month / year) directly in the table.
+8. `Import` and `Export` in the filter bar support JSON and CSV (comma-separated). Files must be UTF-8: a file in another encoding is rejected rather than imported with garbled characters. CSV exports start with a UTF-8 byte-order mark so that Excel displays accented and non-Latin characters correctly. A CSV value that a spreadsheet would run as a formula (one starting with `=`, `+`, `-` or `@`) is written with a leading apostrophe so it opens as text. Import removes that apostrophe, so the file still round-trips exactly. Reference files are in `import-export-sample/`. Importing replaces all existing transactions: the file is checked first, then the app asks for confirmation with the number of records it will write.
+9. When a new version has been deployed, a notice at the bottom offers to reload.
+
+## Data and configuration
+
+- Data lives in the browser's IndexedDB under the database `local-ledger`. Open DevTools -> Application -> IndexedDB to inspect it.
+- The export buttons are the only durable backup. Export regularly.
+- Currency: chosen in the app from the header selector, stored in `localStorage` under `local-ledger:currency`, and defaulting to `EUR`. It is a per-device display preference, deliberately kept out of IndexedDB and out of the export formats. Extend the list in `src/lib/currency.js`. The number and date locale is taken from the browser (`navigator.language`).
+
+### Caveats of browser-local storage
+
+These follow directly from the design decisions above and are not bugs:
+
+- Data is per browser profile per device. There is no cross-device sync.
+- Clearing site data wipes the database.
+- Incognito / private windows do not persist between sessions.
+- Different browsers on the same machine have separate databases.
+- On iPhone and iPad, an app added to the Home Screen keeps its data separately from Safari.
+- Safari may evict data after extended periods of inactivity. Keeping a recent export on disk is the recommended backup.
+
+## License
+
+MIT - see [LICENSE](LICENSE).

@@ -1,0 +1,6 @@
+date,amount,description,type
+2026-05-01,3200,Monthly salary,income
+2026-05-05,850,Rent,expense
+2026-05-12,64.32,Groceries (weekly shop),expense
+2026-05-18,450,Freelance project payout,income
+2026-05-22,39.99,Streaming subscription,expense

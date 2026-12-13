@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+
+# Local editor and tool settings, and environment files
+.vscode/
+.idea/
+.claude/
+.env
+.env.*

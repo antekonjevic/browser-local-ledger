@@ -1,0 +1,32 @@
+[
+  {
+    "date": "2026-05-01",
+    "amount": 3200.00,
+    "description": "Monthly salary",
+    "type": "income"
+  },
+  {
+    "date": "2026-05-05",
+    "amount": 850.00,
+    "description": "Rent",
+    "type": "expense"
+  },
+  {
+    "date": "2026-05-12",
+    "amount": 64.32,
+    "description": "Groceries (weekly shop)",
+    "type": "expense"
+  },
+  {
+    "date": "2026-05-18",
+    "amount": 450.00,
+    "description": "Freelance project payout",
+    "type": "income"
+  },
+  {
+    "date": "2026-05-22",
+    "amount": 39.99,
+    "description": "Streaming subscription",
+    "type": "expense"
+  }
+]
