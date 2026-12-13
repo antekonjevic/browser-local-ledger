@@ -157,7 +157,7 @@ npm run preview # serve the production build locally
 ```
 
 `dist/` is a fully static bundle - there is no server to run. It must be served under the path
-`/browser-local-ledger/`, which is where GitHub Pages serves it. The path is `BASE` in `vite.config.js`.
+`/browser-local-ledger/`, the repository's name, which is where GitHub Pages serves it. The path is `BASE` in `vite.config.js`.
 
 ### Icons
 
@@ -191,7 +191,7 @@ The app is published to GitHub Pages at https://antekonjevic.github.io/browser-l
 - Every push to `main` that passes is then published. A newer push cancels a run still in progress.
 - To roll back, revert the commit and push. Pages publishes whole builds, so the site is never a mix of two releases.
 
-To publish your own copy, set the repository's **Settings → Pages → Source** to **GitHub Actions**. The site is served under the repository's name, so if that is not `browser-local-ledger`, change `BASE` in `vite.config.js` to match. Routing is hash-based (`#/about`), so Pages needs no `404.html` fallback.
+The repository's **Settings → Pages → Source** is set to **GitHub Actions**. Pages serves the site under the repository's name, `/browser-local-ledger/`, which is `BASE` in `vite.config.js`. Routing is hash-based (`#/about`), so Pages needs no `404.html` fallback.
 
 Pages sets its own caching headers, which a site cannot change: browsers may reuse any file for up to 10 minutes. A release can therefore take about that long to reach someone who loaded the page just before it.
 
