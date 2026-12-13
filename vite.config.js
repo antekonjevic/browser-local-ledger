@@ -3,9 +3,9 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// GitHub Pages serves the site at https://antekonjevic.github.io/local-ledger/. The path must match
+// GitHub Pages serves the site at https://antekonjevic.github.io/browser-local-ledger/. The path must match
 // the repository name: renaming the repository means changing it here.
-const BASE = '/local-ledger/';
+const BASE = '/browser-local-ledger/';
 
 // The app makes no requests to other origins, so everything is locked to 'self'. Builds only: the
 // dev server injects inline styles and scripts for hot reload, which this policy would block.

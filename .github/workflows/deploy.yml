@@ -30,6 +30,14 @@ jobs:
       - run: npm test
       # Also fails if an icon that index.html or the manifest needs is missing.
       - run: npm run build
+      # Pages serves the site under the repository's name. If BASE in vite.config.js differs, the
+      # published page loads but every script and stylesheet 404s.
+      - name: Check that the base path matches the repository name
+        run: |
+          grep -q 'src="/${{ github.event.repository.name }}/assets/' dist/index.html || {
+            echo "::error::BASE in vite.config.js must be '/${{ github.event.repository.name }}/'"
+            exit 1
+          }
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

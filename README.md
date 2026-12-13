@@ -19,14 +19,14 @@ It is for anyone who wants a simple record of where their money goes, without co
 
 ## Try it
 
-Use it at **https://antekonjevic.github.io/local-ledger/**. To run it on your own computer instead, install [Node.js](https://nodejs.org/) 22.12 or newer, then:
+Use it at **https://antekonjevic.github.io/browser-local-ledger/**. To run it on your own computer instead, install [Node.js](https://nodejs.org/) 22.12 or newer, then:
 
 ```
 npm install
 npm run dev
 ```
 
-and open http://localhost:5173/local-ledger/.
+and open http://localhost:5173/browser-local-ledger/.
 
 The rest of this README is for developers: how the app is built, and why.
 
@@ -150,14 +150,14 @@ GitHub Pages does not let a site send its own headers, and `frame-ancestors` has
 
 ```
 npm install     # one-time
-npm run dev     # Vite on http://localhost:5173/local-ledger/
+npm run dev     # Vite on http://localhost:5173/browser-local-ledger/
 npm test        # unit tests (Vitest)
 npm run build   # outputs dist/ (static, deployable as-is), then checks it
 npm run preview # serve the production build locally
 ```
 
 `dist/` is a fully static bundle - there is no server to run. It must be served under the path
-`/local-ledger/`, which is where GitHub Pages serves it. The path is `BASE` in `vite.config.js`.
+`/browser-local-ledger/`, which is where GitHub Pages serves it. The path is `BASE` in `vite.config.js`.
 
 ### Icons
 
@@ -185,13 +185,13 @@ It reads `pwa-assets.config.js`, which keeps the tile edge to edge for browser i
 
 ## Deployment
 
-The app is published to GitHub Pages at https://antekonjevic.github.io/local-ledger/ by the workflow in `.github/workflows/deploy.yml`:
+The app is published to GitHub Pages at https://antekonjevic.github.io/browser-local-ledger/ by the workflow in `.github/workflows/deploy.yml`:
 
 - Every push and pull request runs `npm ci`, `npm test` and `npm run build`. The build also fails if an icon that the page or the manifest needs is missing from `public/` (`scripts/check-build.mjs`).
 - Every push to `main` that passes is then published. A newer push cancels a run still in progress.
 - To roll back, revert the commit and push. Pages publishes whole builds, so the site is never a mix of two releases.
 
-To publish your own copy, set the repository's **Settings → Pages → Source** to **GitHub Actions**. The site is served under the repository's name, so if that is not `local-ledger`, change `BASE` in `vite.config.js` to match. Routing is hash-based (`#/about`), so Pages needs no `404.html` fallback.
+To publish your own copy, set the repository's **Settings → Pages → Source** to **GitHub Actions**. The site is served under the repository's name, so if that is not `browser-local-ledger`, change `BASE` in `vite.config.js` to match. Routing is hash-based (`#/about`), so Pages needs no `404.html` fallback.
 
 Pages sets its own caching headers, which a site cannot change: browsers may reuse any file for up to 10 minutes. A release can therefore take about that long to reach someone who loaded the page just before it.
 
