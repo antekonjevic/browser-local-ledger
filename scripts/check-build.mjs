@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const DIST = 'dist';
 const manifest = JSON.parse(readFileSync(join(DIST, 'manifest.webmanifest'), 'utf8'));
-// The manifest's scope is the site's base path, /browser-local-ledger/.
+// The manifest's scope is the site's base path, BASE in vite.config.js.
 const base = manifest.scope;
 
 const html = readFileSync(join(DIST, 'index.html'), 'utf8');

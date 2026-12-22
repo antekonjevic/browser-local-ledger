@@ -19,14 +19,14 @@ It is for anyone who wants a simple record of where their money goes, without co
 
 ## Try it
 
-Use it at **https://antekonjevic.github.io/browser-local-ledger/**. To run it on your own computer instead, install [Node.js](https://nodejs.org/) 22.12 or newer, then:
+Use it at **https://local-ledger.konjevicante.com/**. To run it on your own computer instead, install [Node.js](https://nodejs.org/) 22.12 or newer, then:
 
 ```
 npm install
 npm run dev
 ```
 
-and open http://localhost:5173/browser-local-ledger/.
+and open http://localhost:5173/.
 
 The rest of this README is for developers: how the app is built, and why.
 
@@ -44,7 +44,7 @@ The constraints below shape the codebase and explain why it is built the way it 
 - **Local-first, no backend.** All data lives in the user's browser. No accounts, no server, no sync. This is the central decision; everything else follows from it.
 - **Single user, single device.** Cross-device sync is explicitly out of scope. Manual JSON / CSV export and import is the user-owned backup mechanism.
 - **Minimal dependencies.** At runtime the app ships Vue, `idb`, and Workbox code: the generated service worker plus a ~2.4 KB (gzipped) `workbox-window` loader fetched on demand. Validation, CSV parsing, and persistence helpers are hand-rolled under `src/db/`.
-- **Static deployable.** The build artifact is plain HTML/JS; any static host works. No runtime to operate. It is published on GitHub Pages (see [Deployment](#deployment)).
+- **Static deployable.** The build artifact is plain HTML/JS; any static host works. No runtime to operate. It is published on our own web server (see [Deployment](#deployment)).
 - **One screen, one object store.** The data model is a single `transactions` table backed by a single object store. New features should fit that shape rather than expand it.
 - **Validation belongs to the data layer.** Field rules exist only in `src/db/validate.js`. The form shows that module's `fieldErrors()` inline, and everything else surfaces the errors thrown from `src/db/`.
 - **Currency is presentation, not data.** An amount is a bare number everywhere it is stored or written to a file. The selected currency only decides which symbol is rendered; it never converts a value and must not leak into the object store or the export formats, so any export imports cleanly under any currency setting.
@@ -78,7 +78,7 @@ src/
     confirm.js           Imperative confirm() backed by ConfirmDialog
   **/*.test.js           Vitest unit tests, next to the module they cover
 scripts/check-build.mjs  Fails the build if an icon the page or manifest needs is missing
-.github/workflows/       Test and build every push; publish main to GitHub Pages
+.github/workflows/       Test and build every push; publish main to the web server
 import-export-sample/    Reference JSON and CSV files for the import flow
 ```
 
@@ -140,7 +140,7 @@ On first DB open, the app calls `navigator.storage.persist()` to request that th
 
 Production builds carry `default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'` as a `<meta>` tag, injected by a small plugin in `vite.config.js`. The dev server is left without it, because hot reload relies on inline styles and scripts. Anything that loads from another origin or adds inline script will be blocked in production, by design.
 
-GitHub Pages does not let a site send its own headers, and `frame-ancestors` has no effect in a `<meta>` tag, so nothing stops another site from showing the app in a frame. The risk is low: browsers partition storage, so a copy framed by another site gets its own empty storage and cannot reach the visitor's data.
+The web server sends no header against framing, and `frame-ancestors` has no effect in a `<meta>` tag, so nothing stops another site from showing the app in a frame. The risk is low: browsers partition storage, so a copy framed by another site gets its own empty storage and cannot reach the visitor's data.
 
 ## Prerequisites
 
@@ -150,14 +150,14 @@ GitHub Pages does not let a site send its own headers, and `frame-ancestors` has
 
 ```
 npm install     # one-time
-npm run dev     # Vite on http://localhost:5173/browser-local-ledger/
+npm run dev     # Vite on http://localhost:5173/
 npm test        # unit tests (Vitest)
 npm run build   # outputs dist/ (static, deployable as-is), then checks it
 npm run preview # serve the production build locally
 ```
 
-`dist/` is a fully static bundle - there is no server to run. It must be served under the path
-`/browser-local-ledger/`, the repository's name, which is where GitHub Pages serves it. The path is `BASE` in `vite.config.js`.
+`dist/` is a fully static bundle - there is no server to run. It must be served from the root of
+its address (`/`). To serve it under a path instead, change `BASE` in `vite.config.js`.
 
 ### Icons
 
@@ -185,15 +185,17 @@ It reads `pwa-assets.config.js`, which keeps the tile edge to edge for browser i
 
 ## Deployment
 
-The app is published to GitHub Pages at https://antekonjevic.github.io/browser-local-ledger/ by the workflow in `.github/workflows/deploy.yml`:
+The app is published to our own web server at https://local-ledger.konjevicante.com/ by the workflow in `.github/workflows/deploy.yml`:
 
 - Every push and pull request runs `npm ci`, `npm test` and `npm run build`. The build also fails if an icon that the page or the manifest needs is missing from `public/` (`scripts/check-build.mjs`).
-- Every push to `main` that passes is then published. A newer push cancels a run still in progress.
-- To roll back, revert the commit and push. Pages publishes whole builds, so the site is never a mix of two releases.
+- Every push to `main` that passes is then published: the build that was tested is sent to the server over SSH as one release. A deploy that has started is left to finish.
+- To roll back, revert the commit and push. The server switches to a release as a whole, so the site is never a mix of two, and it keeps the previous releases.
 
-The repository's **Settings → Pages → Source** is set to **GitHub Actions**. Pages serves the site under the repository's name, `/browser-local-ledger/`, which is `BASE` in `vite.config.js`. Routing is hash-based (`#/about`), so Pages needs no `404.html` fallback.
+The workflow reads four secrets from the repository's `production` environment, which only runs on `main` can use: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. The key can do nothing on the server but publish this site.
 
-Pages sets its own caching headers, which a site cannot change: browsers may reuse any file for up to 10 minutes. A release can therefore take about that long to reach someone who loaded the page just before it.
+The site is served from the root of its address, which is `BASE` in `vite.config.js`. Routing is hash-based (`#/about`), so the server needs no fallback page.
+
+The server tells browsers to check the page itself on every visit, to keep the fingerprinted files in `assets/` for a year, and to reuse the other files for up to 10 minutes.
 
 ## Using the app
 

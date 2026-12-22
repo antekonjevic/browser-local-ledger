@@ -3,14 +3,14 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// GitHub Pages serves the site under the repository's name:
-// https://antekonjevic.github.io/browser-local-ledger/
-const BASE = '/browser-local-ledger/';
+// The site is served from the root of its own address: https://local-ledger.konjevicante.com/
+const BASE = '/';
 
 // The app makes no requests to other origins, so everything is locked to 'self'. Builds only: the
 // dev server injects inline styles and scripts for hot reload, which this policy would block.
-// frame-ancestors has no effect in a <meta> tag, and GitHub Pages cannot send headers, so nothing
-// stops another site from framing the app (see the README, "Content Security Policy").
+// frame-ancestors has no effect in a <meta> tag, and the web server sends no header against
+// framing, so nothing stops another site from framing the app (see the README, "Content Security
+// Policy").
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "base-uri 'none'",
