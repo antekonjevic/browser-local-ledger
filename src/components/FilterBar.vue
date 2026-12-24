@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useTransactions } from '../composables/useTransactions.js';
 import { confirm } from '../lib/confirm.js';
 import BaseButton from './BaseButton.vue';
@@ -18,7 +18,7 @@ const fileAccept = computed(() =>
 );
 
 // The store refuses to query an inverted range, so the user's input is kept as typed and
-// the last good result stays on screen until the range makes sense again.
+// no rows or totals are shown until the range makes sense again.
 const rangeError = computed(() =>
   store.rangeInvalid.value ? '"From" date must be on or before "To" date.' : '',
 );
@@ -70,10 +70,12 @@ async function onExport(format, event) {
   }
 }
 
-function triggerImport(format, event) {
+async function triggerImport(format, event) {
   closeMenu(event);
   ioError.value = '';
   pendingImportFormat.value = format;
+  // The picker reads `accept` when it opens, so Vue has to write the new value first.
+  await nextTick();
   fileInput.value?.click();
 }
 
@@ -93,9 +95,14 @@ async function onFileChosen(event) {
     return;
   }
 
+  const odd = store.unlikelyDates(records);
+  const oddNote = odd.length
+    ? ` Check the year of ${odd.length === 1 ? 'one entry' : `${odd.length} entries`} in the file, such as ${odd[0]}: it looks like a typing mistake. You can correct it after the import. Clear the "From" and "To" dates to see it.`
+    : '';
+
   const ok = await confirm({
     title: 'Replace all transactions?',
-    message: `This will replace all existing transactions with the ${records.length} record(s) from the file. This cannot be undone.`,
+    message: `This will replace all existing transactions with the ${records.length} record(s) from the file. This cannot be undone.${oddNote}`,
     confirmLabel: 'Replace',
     variant: 'danger',
   });
@@ -161,7 +168,7 @@ async function onFileChosen(event) {
         </select>
       </div>
 
-      <div class="flex gap-2 ml-auto">
+      <div class="flex flex-wrap justify-end gap-2 ml-auto">
         <BaseButton variant="ghost" :disabled="ioBusy" @click="store.resetFilters">Reset</BaseButton>
 
         <details name="filterbar-io" class="relative io-menu">
@@ -192,8 +199,8 @@ async function onFileChosen(event) {
       @change="onFileChosen"
     />
 
-    <div v-if="rangeError" class="mt-2 text-xs text-rose-600">{{ rangeError }}</div>
-    <div v-if="ioError" class="mt-2 text-xs text-rose-600">{{ ioError }}</div>
+    <div v-if="rangeError" role="alert" class="mt-2 text-xs text-rose-600">{{ rangeError }}</div>
+    <div v-if="ioError" role="alert" class="mt-2 text-xs text-rose-600">{{ ioError }}</div>
   </section>
 </template>
 

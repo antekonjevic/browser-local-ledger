@@ -37,13 +37,15 @@ function onBackdropClick(e) {
   <dialog
     ref="dlg"
     class="rounded-lg p-0 backdrop:bg-black/40 w-full max-w-md"
+    aria-labelledby="confirm-title"
+    aria-describedby="confirm-message"
     @close="onDialogClose"
     @pointerdown="onBackdropPointerDown"
     @click="onBackdropClick"
   >
     <div class="p-5">
-      <h2 class="text-base font-semibold text-gray-900">{{ confirmState.title }}</h2>
-      <p v-if="confirmState.message" class="mt-2 text-sm text-gray-600">{{ confirmState.message }}</p>
+      <h2 id="confirm-title" class="text-base font-semibold text-gray-900">{{ confirmState.title }}</h2>
+      <p v-if="confirmState.message" id="confirm-message" class="mt-2 text-sm text-gray-600 break-words">{{ confirmState.message }}</p>
       <div class="mt-5 flex justify-end gap-2">
         <BaseButton variant="secondary" @click="resolveConfirm(false)">
           {{ confirmState.cancelLabel }}

@@ -1,7 +1,11 @@
+import { parseAmount } from '../lib/amount.js';
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_AMOUNT = 1_000_000_000;
 const MAX_DESCRIPTION = 200;
 const MAX_IMPORT = 100_000;
+const MIN_YEAR = 1900;
+const MAX_YEAR = 2100;
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -32,19 +36,43 @@ function validateDate(value) {
   return value;
 }
 
+// Catches a year typed with two digits, which a date field stores as 0026. Kept apart from
+// validateDate: an earlier version saved such dates, and those entries must stay editable.
+function isLikelyYear(date) {
+  const year = Number(date.slice(0, 4));
+  return year >= MIN_YEAR && year <= MAX_YEAR;
+}
+
+function validateYear(date) {
+  if (!isLikelyYear(date)) {
+    throw new Error(`Year must be between ${MIN_YEAR} and ${MAX_YEAR}.`);
+  }
+}
+
+// Text comes from the form or a CSV cell; a number comes from JSON or an amount already read.
+function readAmount(value) {
+  if (value === undefined || value === null || value === '') return 0;
+  if (typeof value === 'number') return value;
+  return parseAmount(typeof value === 'string' ? value : '');
+}
+
 function validateAmount(value) {
-  const n = typeof value === 'number' ? value : Number(value);
+  const n = readAmount(value);
   if (!Number.isFinite(n) || n <= 0) {
     throw new Error('Amount must be greater than 0.');
   }
   if (n > MAX_AMOUNT) {
     throw new Error('Amount must be at most 1,000,000,000.');
   }
-  return Math.round(n * 100) / 100;
+  if (Math.round(n * 100) / 100 !== n) {
+    throw new Error('Amount can have at most two decimals, such as 12.50.');
+  }
+  return n;
 }
 
 function validateDescription(value) {
-  const trimmed = typeof value === 'string' ? value.trim() : '';
+  // A CSV file with a NUL character cannot be imported, so none is kept.
+  const trimmed = typeof value === 'string' ? value.replaceAll('\0', '').trim() : '';
   if (trimmed.length < 1) {
     throw new Error('Description is required.');
   }
@@ -68,12 +96,14 @@ const FIELDS = {
   type: validateType,
 };
 
-// One message per field ('' when valid), so the form can show the same rules inline.
-export function fieldErrors(input) {
+// One message per field ('' when valid), so the form can show the same rules inline. `saved` is the
+// entry being edited, if any: its date is accepted as long as it is left alone.
+export function fieldErrors(input, saved = null) {
   const errors = {};
   for (const [field, validate] of Object.entries(FIELDS)) {
     try {
-      validate(input[field]);
+      const value = validate(input[field]);
+      if (field === 'date' && value !== saved?.date) validateYear(value);
       errors[field] = '';
     } catch (e) {
       errors[field] = e.message;
@@ -94,9 +124,19 @@ export function validateInput(input) {
   };
 }
 
-export function validateImport(records) {
+// The dates in a checked import whose year is probably a typing mistake. They are not refused: a
+// backup that holds one entry from before the form caught this must still restore.
+export function unlikelyDates(records) {
+  return records.filter((r) => !isLikelyYear(r.date)).map((r) => r.date);
+}
+
+// `nameOf` says how the messages call the record at an index.
+export function validateImport(records, nameOf = (i) => `Record ${i + 1}`) {
   if (!Array.isArray(records)) {
     throw new Error('Expected a list of transactions.');
+  }
+  if (records.length === 0) {
+    throw new Error('The file has no transactions, so there is nothing to import.');
   }
   if (records.length > MAX_IMPORT) {
     throw new Error(`A file can hold at most ${MAX_IMPORT.toLocaleString('en-US')} transactions.`);
@@ -106,7 +146,7 @@ export function validateImport(records) {
     try {
       out[i] = validateInput(records[i]);
     } catch (e) {
-      throw new Error(`Record ${i + 1}: ${e.message}`);
+      throw new Error(`${nameOf(i)}: ${e.message}`);
     }
   }
   return out;

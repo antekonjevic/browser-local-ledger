@@ -22,7 +22,12 @@ const avgExpensePerDay = computed(() => {
   return store.summary.value.expense / dayCount.value;
 });
 
+function money(n) {
+  return store.totalsUnknown.value ? '\u2014' : formatCurrency(n);
+}
+
 function signed(n) {
+  if (store.totalsUnknown.value) return '\u2014';
   return `${n >= 0 ? '+' : '-'}${formatCurrency(Math.abs(n))}`;
 }
 </script>
@@ -33,7 +38,7 @@ function signed(n) {
       <div class="text-sm text-gray-500">Income</div>
       <div v-if="showSkeleton" class="mt-2 h-7 w-32 bg-gray-200/70 rounded animate-pulse" />
       <div v-else class="mt-1 text-2xl font-semibold text-emerald-700">
-        {{ formatCurrency(store.summary.value.income) }}
+        {{ money(store.summary.value.income) }}
       </div>
     </div>
 
@@ -41,7 +46,7 @@ function signed(n) {
       <div class="text-sm text-gray-500">Expense</div>
       <div v-if="showSkeleton" class="mt-2 h-7 w-32 bg-gray-200/70 rounded animate-pulse" />
       <div v-else class="mt-1 text-2xl font-semibold text-rose-700">
-        {{ formatCurrency(store.summary.value.expense) }}
+        {{ money(store.summary.value.expense) }}
       </div>
     </div>
 
@@ -55,7 +60,7 @@ function signed(n) {
       <div v-if="showSkeleton" class="mt-2 h-7 w-32 bg-gray-200/70 rounded animate-pulse" />
       <div v-else class="mt-1 text-2xl font-semibold text-rose-700">
         <template v-if="avgExpensePerDay === null">&mdash;</template>
-        <template v-else>{{ formatCurrency(avgExpensePerDay) }}</template>
+        <template v-else>{{ money(avgExpensePerDay) }}</template>
       </div>
     </div>
 
@@ -65,7 +70,7 @@ function signed(n) {
     >
       <div class="flex items-baseline justify-between">
         <div class="text-sm text-gray-500">Balance</div>
-        <div class="text-xs text-gray-500">
+        <div v-if="!store.totalsUnknown.value" class="text-xs text-gray-500">
           {{ store.summary.value.count }}
           {{ store.summary.value.count === 1 ? 'transaction' : 'transactions' }}
         </div>

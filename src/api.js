@@ -1,6 +1,7 @@
+import { onDbEvent } from './db/index.js';
 import * as tx from './db/transactions.js';
-import { validateImport } from './db/validate.js';
-import { toCsv, parseCsv } from './db/csv.js';
+import { unlikelyDates, validateImport } from './db/validate.js';
+import { readCsv, toCsv } from './db/csv.js';
 import { decodeImportFile } from './db/encoding.js';
 
 function parseJson(text) {
@@ -16,22 +17,26 @@ function parseJson(text) {
   return records;
 }
 
-function parseCsvRecords(text) {
-  return parseCsv(text).map((r) => ({ ...r, amount: Number(r.amount) }));
+function importCsv(text) {
+  const { records, rowNumbers } = readCsv(text);
+  return validateImport(records, (i) => `Row ${rowNumbers[i]}`);
 }
 
 export const api = {
   list: (q = {}) => tx.list(q),
   create: (input) => tx.create(input),
-  update: (id, input) => tx.update(id, input),
-  remove: (id) => tx.remove(id),
+  update: (id, input, opened) => tx.update(id, input, opened),
+  remove: (id, shown) => tx.remove(id, shown),
+  onDbEvent: (listener) => onDbEvent(listener),
 
   // Decodes, parses and validates a file without touching stored data, so the caller can confirm
   // the exact record count before anything is replaced. `bytes` is the file's raw content.
   parseImport: (format, bytes) => {
     const text = decodeImportFile(bytes, format);
-    return validateImport(format === 'csv' ? parseCsvRecords(text) : parseJson(text));
+    return format === 'csv' ? importCsv(text) : validateImport(parseJson(text));
   },
+
+  unlikelyDates: (records) => unlikelyDates(records),
 
   importAll: async (records) => {
     const clean = validateImport(records);

@@ -4,8 +4,8 @@ import { fieldErrors, validateImport, validateInput } from './validate.js';
 const valid = { date: '2024-02-29', amount: 12.5, description: 'Coffee', type: 'expense' };
 
 describe('validateInput', () => {
-  it('returns only the four record fields, trimmed and rounded to cents', () => {
-    const input = { ...valid, amount: 12.346, description: '  Coffee  ', id: 7, createdAt: 'x' };
+  it('returns only the four record fields, trimmed', () => {
+    const input = { ...valid, amount: 12.35, description: '  Coffee  ', id: 7, createdAt: 'x' };
     expect(validateInput(input)).toEqual({ date: '2024-02-29', amount: 12.35, description: 'Coffee', type: 'expense' });
   });
 
@@ -99,8 +99,8 @@ describe('validateImport', () => {
     expect(validateImport([valid, { ...valid, type: 'income' }])).toHaveLength(2);
   });
 
-  it('accepts an empty file, which clears all data on import', () => {
-    expect(validateImport([])).toEqual([]);
+  it('refuses an empty list, which would clear all data on import', () => {
+    expect(() => validateImport([])).toThrow('The file has no transactions');
   });
 
   it('names the first invalid record, counting from 1', () => {

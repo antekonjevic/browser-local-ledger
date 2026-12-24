@@ -12,7 +12,7 @@ const store = useTransactions();
 const groups = computed(() => groupTransactions(store.items.value, store.filters.grouping));
 const showSkeleton = computed(() => store.loading.value && store.items.value.length === 0);
 const showEmpty = computed(
-  () => !store.loading.value && !store.error.value && store.items.value.length === 0,
+  () => !store.loading.value && !store.totalsUnknown.value && store.items.value.length === 0,
 );
 
 function signed(n, type) {
@@ -29,6 +29,7 @@ function netSigned(n) {
   <section class="bg-white border border-gray-200 rounded-lg overflow-hidden">
     <div
       v-if="store.error.value"
+      role="alert"
       class="bg-rose-50 border-b border-rose-200 text-rose-700 px-4 py-3 flex items-center justify-between gap-3"
     >
       <div class="text-sm">{{ store.error.value }}</div>
@@ -65,6 +66,12 @@ function netSigned(n) {
             </td>
           </tr>
 
+          <tr v-else-if="store.rangeInvalid.value">
+            <td colspan="5" class="px-4 py-12 text-center text-gray-500">
+              Choose a "From" date on or before the "To" date to see your transactions.
+            </td>
+          </tr>
+
           <template v-else v-for="group in groups" :key="group.key">
             <tr class="bg-gray-100 border-b border-gray-200">
               <td colspan="2" class="px-4 py-2 font-medium text-gray-800">
@@ -98,7 +105,9 @@ function netSigned(n) {
             <tr
               v-for="item in group.items"
               :key="item.id"
-              class="border-b border-gray-100"
+              :data-entry="item.id"
+              tabindex="-1"
+              class="border-b border-gray-100 focus:outline-none focus:bg-amber-50"
             >
               <td class="px-4 py-2 text-gray-700 whitespace-nowrap">{{ formatDateLabel(item.date) }}</td>
               <td class="px-4 py-2 text-gray-900 max-w-md truncate" :title="item.description">
@@ -125,7 +134,7 @@ function netSigned(n) {
               <td class="px-4 py-2">
                 <div class="flex items-center justify-end gap-2">
                   <BaseButton variant="secondary" @click="emit('edit', item)">Edit</BaseButton>
-                  <BaseButton variant="danger" @click="emit('delete', item.id)">Delete</BaseButton>
+                  <BaseButton variant="danger" @click="emit('delete', item)">Delete</BaseButton>
                 </div>
               </td>
             </tr>

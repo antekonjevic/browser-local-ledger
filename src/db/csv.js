@@ -20,7 +20,8 @@ function unprotectFormula(str) {
 }
 
 function escapeField(value) {
-  const str = protectFormula(value == null ? '' : String(value));
+  // An earlier version could store a NUL character, which import refuses.
+  const str = protectFormula(value == null ? '' : String(value).replaceAll('\0', ''));
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -36,6 +37,11 @@ export function toCsv(rows) {
 }
 
 export function parseCsv(text) {
+  return readCsv(text).records;
+}
+
+// Also returns each record's row number as a spreadsheet counts it, for messages.
+export function readCsv(text) {
   if (typeof text !== 'string') {
     throw new Error('CSV parse error: input is not a string');
   }
@@ -105,23 +111,37 @@ export function parseCsv(text) {
     rows.push(record);
   }
 
-  const nonEmpty = rows.filter((r) => !(r.length === 1 && r[0] === ''));
-  if (nonEmpty.length === 0) return [];
+  const nonEmpty = rows
+    .map((cells, i) => ({ cells, rowNumber: i + 1 }))
+    .filter(({ cells }) => !(cells.length === 1 && cells[0] === ''));
+  if (nonEmpty.length === 0) return { records: [], rowNumbers: [] };
 
-  const header = nonEmpty[0].map((h) => h.trim());
+  const header = nonEmpty[0].cells.map((h) => h.trim());
   const missing = HEADERS.filter((h) => !header.includes(h));
   if (missing.length > 0) {
     throw new Error(`CSV parse error: missing header(s): ${missing.join(', ')}`);
   }
+  const repeated = HEADERS.find((h) => header.indexOf(h) !== header.lastIndexOf(h));
+  if (repeated) {
+    throw new Error(`The file has more than one "${repeated}" column.`);
+  }
 
-  const out = [];
-  for (let r = 1; r < nonEmpty.length; r++) {
-    const cells = nonEmpty[r];
+  const records = [];
+  const rowNumbers = [];
+  for (const { cells, rowNumber } of nonEmpty.slice(1)) {
+    // Dropping the extra value could cut a description short. Empty cells carry nothing.
+    if (cells.some((cell, c) => !header[c] && cell !== '')) {
+      throw new Error(
+        `Row ${rowNumber} has more values than the header has columns. ` +
+          'If its description contains a comma, put double quotes around the description.',
+      );
+    }
     const obj = {};
     for (let c = 0; c < header.length; c++) {
-      obj[header[c]] = unprotectFormula(cells[c] ?? '');
+      if (header[c]) obj[header[c]] = unprotectFormula(cells[c] ?? '');
     }
-    out.push(obj);
+    records.push(obj);
+    rowNumbers.push(rowNumber);
   }
-  return out;
+  return { records, rowNumbers };
 }

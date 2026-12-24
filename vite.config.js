@@ -34,6 +34,11 @@ function contentSecurityPolicy() {
 
 export default defineConfig({
   base: BASE,
+  build: {
+    // One JS file, so an open tab never has to load a part of its version that an update has
+    // already removed.
+    rolldownOptions: { output: { codeSplitting: false } },
+  },
   plugins: [
     vue(),
     tailwindcss(),

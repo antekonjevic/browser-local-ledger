@@ -48,6 +48,7 @@
         <li>It is private. No one else can see it.</li>
         <li>It does not sync to your other devices or to a different browser.</li>
         <li>Clearing this browser's site data will delete everything.</li>
+        <li>Safari may delete your data if you do not open the app for a long time, so export a copy regularly.</li>
         <li>Private or incognito windows do not remember anything after you close them.</li>
       </ul>
     </section>

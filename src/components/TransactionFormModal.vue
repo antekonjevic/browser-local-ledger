@@ -1,7 +1,8 @@
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { fieldErrors } from '../db/validate.js';
-import { todayIso } from '../lib/format.js';
+import { amountText, parseAmount } from '../lib/amount.js';
+import { formatExactAmount, todayIso } from '../lib/format.js';
 import BaseButton from './BaseButton.vue';
 
 const props = defineProps({
@@ -31,7 +32,7 @@ const touched = reactive({ date: false, amount: false, description: false });
 const submitAttempted = ref(false);
 
 // The data layer's own rules, shown inline; the same checks run again when the record is saved.
-const errors = computed(() => fieldErrors(form));
+const errors = computed(() => fieldErrors(form, props.initial));
 
 const isValid = computed(() => Object.values(errors.value).every((e) => !e));
 
@@ -39,10 +40,14 @@ function showError(field) {
   return (touched[field] || submitAttempted.value) && errors.value[field];
 }
 
+// A new key gives every opening a new <form>, so text that a field kept to itself is never left over.
+const formKey = ref(0);
+
 function resetForm() {
+  formKey.value += 1;
   if (props.initial) {
     form.date = props.initial.date;
-    form.amount = String(props.initial.amount);
+    form.amount = amountText(props.initial.amount);
     form.description = props.initial.description;
     form.type = props.initial.type;
   } else {
@@ -93,9 +98,14 @@ function onCancel() {
 }
 
 function onSubmit() {
+  if (props.pending) return;
   submitAttempted.value = true;
-  if (!isValid.value || props.pending) return;
-  emit('submit', { ...form });
+  if (!isValid.value) {
+    const field = Object.keys(errors.value).find((name) => errors.value[name]);
+    dlg.value.querySelector(`#tx-${field}`)?.focus();
+    return;
+  }
+  emit('submit', { ...form, amount: parseAmount(form.amount) });
 }
 </script>
 
@@ -103,14 +113,15 @@ function onSubmit() {
   <dialog
     ref="dlg"
     class="rounded-lg p-0 backdrop:bg-black/40 w-full max-w-md"
+    aria-labelledby="tx-title"
     @close="onDialogClose"
     @pointerdown="onBackdropPointerDown"
     @click="onBackdropClick"
   >
-    <form class="p-5" @submit.prevent="onSubmit">
-      <h2 class="text-base font-semibold text-gray-900">{{ title }}</h2>
+    <form :key="formKey" class="p-5" @submit.prevent="onSubmit">
+      <h2 id="tx-title" class="text-base font-semibold text-gray-900">{{ title }}</h2>
 
-      <div v-if="saveError" class="mt-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded px-3 py-2">
+      <div v-if="saveError" role="alert" class="mt-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded px-3 py-2">
         {{ saveError }}
       </div>
 
@@ -123,19 +134,26 @@ function onSubmit() {
             v-model="form.date"
             type="date"
             required
+            :aria-invalid="Boolean(showError('date'))"
+            aria-describedby="tx-date-message"
             class="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
             @blur="touched.date = true"
           />
-          <div v-if="showError('date')" class="mt-1 text-xs text-rose-600">{{ errors.date }}</div>
+          <div v-if="showError('date')" id="tx-date-message" class="mt-1 text-xs text-rose-600">{{ errors.date }}</div>
         </div>
 
         <div class="flex flex-col">
-          <span class="text-xs text-gray-500 mb-1">Type</span>
-          <div class="inline-flex rounded-md border border-gray-300 overflow-hidden w-fit">
+          <span id="tx-type-label" class="text-xs text-gray-500 mb-1">Type</span>
+          <div
+            role="group"
+            aria-labelledby="tx-type-label"
+            class="inline-flex rounded-md border border-gray-300 overflow-hidden w-fit"
+          >
             <button
               type="button"
               class="px-3 py-1.5 text-sm"
               :class="form.type === 'income' ? 'bg-emerald-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'"
+              :aria-pressed="form.type === 'income'"
               @click="form.type = 'income'"
             >
               Income
@@ -144,6 +162,7 @@ function onSubmit() {
               type="button"
               class="px-3 py-1.5 text-sm border-l border-gray-300"
               :class="form.type === 'expense' ? 'bg-rose-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'"
+              :aria-pressed="form.type === 'expense'"
               @click="form.type = 'expense'"
             >
               Expense
@@ -156,14 +175,22 @@ function onSubmit() {
           <input
             id="tx-amount"
             v-model="form.amount"
-            type="number"
-            step="0.01"
-            min="0.01"
+            type="text"
             inputmode="decimal"
+            autocomplete="off"
+            :aria-invalid="Boolean(showError('amount'))"
+            aria-describedby="tx-amount-message"
             class="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
             @blur="touched.amount = true"
           />
-          <div v-if="showError('amount')" class="mt-1 text-xs text-rose-600">{{ errors.amount }}</div>
+          <!-- Always one line: if it appeared on blur, the buttons would move away from under a click. -->
+          <div id="tx-amount-message" aria-live="polite" class="mt-1 text-xs">
+            <span v-if="showError('amount')" class="text-rose-600">{{ errors.amount }}</span>
+            <span v-else-if="touched.amount" class="text-gray-700">
+              Will be saved as {{ formatExactAmount(parseAmount(form.amount)) }}
+            </span>
+            <span v-else class="text-gray-500">For example 12.50 or 12,50</span>
+          </div>
         </div>
 
         <div class="flex flex-col">
@@ -173,16 +200,19 @@ function onSubmit() {
             v-model="form.description"
             type="text"
             maxlength="200"
+            :aria-invalid="Boolean(showError('description'))"
+            aria-describedby="tx-description-message"
             class="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
             @blur="touched.description = true"
           />
-          <div v-if="showError('description')" class="mt-1 text-xs text-rose-600">{{ errors.description }}</div>
+          <div v-if="showError('description')" id="tx-description-message" class="mt-1 text-xs text-rose-600">{{ errors.description }}</div>
         </div>
       </div>
 
       <div class="mt-5 flex justify-end gap-2">
         <BaseButton variant="secondary" @click="onCancel">Cancel</BaseButton>
-        <BaseButton type="submit" variant="primary" :disabled="pending || (submitAttempted && !isValid)">
+        <!-- Not disabled while saving: the focus would be lost, and a second press is ignored anyway. -->
+        <BaseButton type="submit" variant="primary" :aria-disabled="pending">
           {{ submitLabel }}
         </BaseButton>
       </div>
